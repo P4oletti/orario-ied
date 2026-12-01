@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orario IED</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --fg: #111111;
+    --muted: #6b6b6b;
+    --line: #e3e3e3;
+    --head-bg: #111111;
+    --head-fg: #ffffff;
+    --row-alt: #f6f6f6;
+    --now: #fff4c2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #111111; --fg: #f2f2f2; --muted: #9a9a9a; --line: #2c2c2c;
+      --head-bg: #f2f2f2; --head-fg: #111111; --row-alt: #1a1a1a; --now: #3a3210;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #111111; --fg: #f2f2f2; --muted: #9a9a9a; --line: #2c2c2c;
+    --head-bg: #f2f2f2; --head-fg: #111111; --row-alt: #1a1a1a; --now: #3a3210;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg); color: var(--fg);
+    font-family: "Helvetica Neue", Arial, system-ui, sans-serif;
+  }
+  header {
+    display: flex; justify-content: space-between; align-items: baseline;
+    gap: 1em; padding: 0.6em 0.8em;
+  }
+  header h1 { margin: 0; font-size: 1.4em; letter-spacing: 0.02em; }
+  header .date { color: var(--muted); text-transform: capitalize; }
+  .msg { padding: 1em; color: var(--muted); }
+  .finished { opacity: 0.4; }
+  .ongoing { background: var(--now) !important; }
+
+  /* ---------- Desktop / schermo: tutto su una pagina ---------- */
+  @media (min-width: 768px) {
+    html, body { height: 100%; overflow: hidden; }
+    #screen { height: 100vh; display: flex; flex-direction: column; font-size: var(--fs, 20px); }
+    #wrap { flex: 1; min-height: 0; padding: 0 0.8em 0.6em; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    th, td { text-align: left; padding: 0.32em 0.6em; border-bottom: 1px solid var(--line);
+             white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    th { background: var(--head-bg); color: var(--head-fg); font-size: 0.8em;
+         text-transform: uppercase; letter-spacing: 0.06em; }
+    tbody tr:nth-child(even) { background: var(--row-alt); }
+    td.orario { font-variant-numeric: tabular-nums; font-weight: 700; }
+    col.c-orario { width: 18%; } col.c-classe { width: 30%; }
+    col.c-docente { width: 26%; } col.c-aula { width: 26%; }
+    #list { display: none; }
+  }
+
+  /* ---------- Mobile: lista scrollabile ---------- */
+  @media (max-width: 767.98px) {
+    header { position: sticky; top: 0; background: var(--bg); border-bottom: 1px solid var(--line);
+             padding: 0.7em 16px; flex-wrap: wrap; z-index: 1; }
+    header h1 { font-size: 1.2em; }
+    #wrap { display: none; }
+    #list { list-style: none; margin: 0; padding: 0 16px 24px; }
+    #list li { padding: 0.8em 0; border-bottom: 1px solid var(--line);
+               display: grid; grid-template-columns: auto 1fr; column-gap: 0.9em; row-gap: 0.15em; }
+    #list li.ongoing { margin: 0 -16px; padding-left: 16px; padding-right: 16px; }
+    #list .orario { grid-row: span 3; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    #list .classe { font-weight: 700; }
+    #list .docente, #list .aula { color: var(--muted); font-size: 0.95em; }
+  }
+</style>
+</head>
+<body>
+<div id="screen">
+  <header>
+    <h1>Orario lezioni</h1>
+    <span class="date" id="date"></span>
+  </header>
+  <div id="wrap">
+    <table>
+      <colgroup><col class="c-orario"><col class="c-classe"><col class="c-docente"><col class="c-aula"></colgroup>
+      <thead><tr><th>Orario</th><th>Classe</th><th>Docente</th><th>Aula</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+  <ul id="list"></ul>
+  <div class="msg" id="msg" hidden></div>
+</div>
+
+<script>
+const API = "https://ied.prod.up.cineca.it/api/Impegni/getImpegniCalendarioPubblico";
+const LINK_ID = "65325c7ba0e027003bb4423c";
+const CLIENTE_ID = "6026927483ee46c370a52660";
+const REFRESH_MS = 5 * 60 * 1000;
+const TZ = "Europe/Rome";
+
+// Nome del corso -> nome breve. Le chiavi sono confrontate in minuscolo.
+const CORSI = [
+  ["design della moda - indirizzo fashion design", "Fashion"],
+  ["design della comunicazione", "Descom"],
+  ["media design", "Media"],
+  ["design - indirizzo interior design", "Interior"],
+];
+
+const norm = s => (s || "").toLowerCase().replace(/\s+/g, " ").trim();
+function nomeCorso(descr) {
+  const n = norm(descr);
+  const hit = CORSI.find(([k]) => n === k) || CORSI.find(([k]) => n.includes(k));
+  return hit ? hit[1] : (descr || "").trim();
+}
+
+const fmtTime = d => new Date(d).toLocaleTimeString("it-IT", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+
+function romeMidnightUTC(date) {
+  // mezzanotte di oggi a Roma, espressa in UTC
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+  const guess = new Date(parts + "T00:00:00Z");
+  const offset = new Date(guess.toLocaleString("en-US", { timeZone: TZ })) - new Date(guess.toLocaleString("en-US", { timeZone: "UTC" }));
+  return new Date(guess.getTime() - offset);
+}
+
+function toRow(imp) {
+  const dett = (imp.evento && imp.evento.dettagliDidattici) || [];
+  const classi = [...new Set(dett.map(d => {
+    const nome = nomeCorso(d.corso && d.corso.descrizione);
+    return [nome, d.annoCorso].filter(x => x !== undefined && x !== null && x !== "").join(" ");
+  }).filter(Boolean))];
+  const docenti = imp.risorse.filter(r => r.docente).map(r => {
+    const n = (r.docente.nome || "").trim(), c = (r.docente.cognome || "").trim();
+    return (n ? n[0].toUpperCase() + ". " : "") + c.toUpperCase();
+  });
+  const aule = imp.risorse.filter(r => r.aula).map(r => r.aula.descrizione);
+  return {
+    start: new Date(imp.dataInizio), end: new Date(imp.dataFine),
+    orario: fmtTime(imp.dataInizio) + " – " + fmtTime(imp.dataFine),
+    classe: classi.join(" · "),
+    docente: docenti.join(", "),
+    aula: aule.join(", "),
+  };
+}
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+let rows = [];
+
+function render() {
+  const now = new Date();
+  const cls = r => (r.end <= now ? "finished" : r.start <= now ? "ongoing" : "");
+  document.getElementById("date").textContent =
+    now.toLocaleDateString("it-IT", { timeZone: TZ, weekday: "long", day: "numeric", month: "long", year: "numeric" });
+
+  document.getElementById("tbody").innerHTML = rows.map(r =>
+    `<tr class="${cls(r)}"><td class="orario">${esc(r.orario)}</td><td>${esc(r.classe)}</td><td>${esc(r.docente)}</td><td>${esc(r.aula)}</td></tr>`
+  ).join("");
+  document.getElementById("list").innerHTML = rows.map(r =>
+    `<li class="${cls(r)}"><span class="orario">${esc(r.orario)}</span><span class="classe">${esc(r.classe)}</span><span class="docente">${esc(r.docente)}</span><span class="aula">${esc(r.aula)}</span></li>`
+  ).join("");
+
+  const msg = document.getElementById("msg");
+  msg.hidden = rows.length > 0;
+  if (!rows.length) msg.textContent = "Nessuna lezione in programma oggi.";
+  fit();
+}
+
+// Su schermo grande: sceglie la dimensione del testo più grande che fa stare tutto in una pagina.
+function fit() {
+  const screen = document.getElementById("screen");
+  if (!window.matchMedia("(min-width: 768px)").matches) { screen.style.removeProperty("--fs"); return; }
+  const fits = () => screen.scrollHeight <= window.innerHeight && document.querySelector("#wrap table").offsetHeight <= document.getElementById("wrap").clientHeight + 1;
+  let lo = 8, hi = Math.max(12, window.innerHeight / 12);
+  for (let i = 0; i < 18; i++) {
+    const mid = (lo + hi) / 2;
+    screen.style.setProperty("--fs", mid + "px");
+    if (fits()) lo = mid; else hi = mid;
+  }
+  screen.style.setProperty("--fs", Math.floor(lo * 10) / 10 + "px");
+}
+
+async function load() {
+  const now = new Date();
+  const inizio = romeMidnightUTC(now);
+  const fine = new Date(inizio.getTime() + 24 * 3600 * 1000);
+  try {
+    const res = await fetch(API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mostraImpegniAnnullati: false, mostraIndisponibilitaTotali: false,
+        dataInizio: inizio.toISOString(), dataFine: fine.toISOString(),
+        linkCalendarioId: LINK_ID, clienteId: CLIENTE_ID,
+      }),
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    rows = data
+      .filter(i => !i.indisponibilita && i.stato !== "A" && i.evento)
+      .map(toRow)
+      .sort((a, b) => a.start - b.start || a.classe.localeCompare(b.classe, "it", { numeric: true }));
+    render();
+  } catch (e) {
+    const msg = document.getElementById("msg");
+    msg.hidden = false;
+    msg.textContent = "Impossibile caricare l'orario (" + e.message + "). Nuovo tentativo tra poco…";
+    if (!rows.length) fit();
+  }
+}
+
+let lastDay = new Date().toDateString();
+setInterval(() => {
+  if (new Date().toDateString() !== lastDay) { lastDay = new Date().toDateString(); load(); }
+  else render(); // aggiorna evidenziazione lezioni in corso / finite
+}, 60 * 1000);
+setInterval(load, REFRESH_MS);
+let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(fit, 100); });
+load();
+</script>
+</body>
+</html>
