@@ -171,8 +171,12 @@ function render() {
 function fit() {
   const screen = document.getElementById("screen");
   if (!window.matchMedia("(min-width: 768px)").matches) { screen.style.removeProperty("--fs"); return; }
-  const fits = () => screen.scrollHeight <= window.innerHeight && document.querySelector("#wrap table").offsetHeight <= document.getElementById("wrap").clientHeight + 1;
-  let lo = 8, hi = Math.max(12, window.innerHeight / 12);
+  // Ci sta se: niente scroll verticale e nessuna cella tagliata con i "..."
+  const fits = () => screen.scrollHeight <= window.innerHeight
+    && document.querySelector("#wrap table").offsetHeight <= document.getElementById("wrap").clientHeight + 1
+    && [...document.querySelectorAll("#tbody td")].every(td => td.scrollWidth <= td.clientWidth);
+  // Tetto massimo: con poche lezioni il testo non cresce oltre ~1/30 dell'altezza dello schermo
+  let lo = 8, hi = Math.max(12, window.innerHeight / 30);
   for (let i = 0; i < 18; i++) {
     const mid = (lo + hi) / 2;
     screen.style.setProperty("--fs", mid + "px");
