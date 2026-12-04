@@ -46,15 +46,15 @@
     html, body { height: 100%; overflow: hidden; }
     #screen { height: 100vh; display: flex; flex-direction: column; font-size: var(--fs, 20px); }
     #wrap { flex: 1; min-height: 0; padding: 0 0.8em 0.6em; }
-    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    /* layout automatico: ogni colonna prende lo spazio che le serve (la Classe si allarga con più corsi) */
+    table { width: 100%; border-collapse: collapse; table-layout: auto; }
     th, td { text-align: left; padding: 0.32em 0.6em; border-bottom: 1px solid var(--line);
              white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     th { background: var(--head-bg); color: var(--head-fg); font-size: 0.8em;
          text-transform: uppercase; letter-spacing: 0.06em; }
     tbody tr:nth-child(even) { background: var(--row-alt); }
     td.orario { font-variant-numeric: tabular-nums; font-weight: 700; }
-    col.c-orario { width: 18%; } col.c-classe { width: 24%; }
-    col.c-docente { width: 24%; } col.c-aula { width: 34%; }
+    col.c-orario { width: 1%; } /* stretta quanto il contenuto */
     #list { display: none; }
   }
 
@@ -101,7 +101,7 @@ const TZ = "Europe/Rome";
 // Nome del corso -> nome breve. Le chiavi sono confrontate in minuscolo.
 const CORSI = [
   ["design della moda - indirizzo fashion design", "Fashion"],
-  ["design della comunicazione", "Descom"],
+  ["design della comunicazione", "Comunicazione"],
   ["media design", "Media"],
   ["design - indirizzo interior design", "Interior"],
 ];
@@ -123,6 +123,14 @@ function romeMidnightUTC(date) {
   return new Date(guess.getTime() - offset);
 }
 
+// "DUO'" -> "Duò", "D'ANGELO" -> "D'Angelo", "DE LUCA" -> "De Luca"
+const ACCENTI = { a: "à", e: "è", i: "ì", o: "ò", u: "ù" };
+function capitalizza(s) {
+  return s.toLowerCase()
+    .replace(/([aeiou])['’`´]+(?=$|[\s-])/g, (_, v) => ACCENTI[v])   // vocale + apostrofo a fine parola = accento
+    .replace(/(^|[\s'’\-])(\p{L})/gu, (_, p, l) => p + l.toUpperCase()); // maiuscola a inizio di ogni parte
+}
+
 function toRow(imp) {
   const dett = (imp.evento && imp.evento.dettagliDidattici) || [];
   const classi = [...new Set(dett.map(d => {
@@ -131,9 +139,9 @@ function toRow(imp) {
   }).filter(Boolean))];
   const docenti = imp.risorse.filter(r => r.docente).map(r => {
     const n = (r.docente.nome || "").trim(), c = (r.docente.cognome || "").trim();
-    return (n ? n[0].toUpperCase() + ". " : "") + c.toUpperCase();
+    return (n ? n[0].toUpperCase() + ". " : "") + capitalizza(c);
   });
-  const aule = imp.risorse.filter(r => r.aula).map(r => r.aula.descrizione);
+  const aule = imp.risorse.filter(r => r.aula).map(r => capitalizza(r.aula.descrizione));
   return {
     start: new Date(imp.dataInizio), end: new Date(imp.dataFine),
     orario: fmtTime(imp.dataInizio) + " – " + fmtTime(imp.dataFine),
@@ -174,6 +182,7 @@ function fit() {
   // Ci sta se: niente scroll verticale e nessuna cella tagliata con i "..."
   const fits = () => screen.scrollHeight <= window.innerHeight
     && document.querySelector("#wrap table").offsetHeight <= document.getElementById("wrap").clientHeight + 1
+    && document.querySelector("#wrap table").scrollWidth <= document.getElementById("wrap").clientWidth
     && [...document.querySelectorAll("#tbody td")].every(td => td.scrollWidth <= td.clientWidth);
   // Tetto massimo: con poche lezioni il testo non cresce oltre ~1/30 dell'altezza dello schermo
   let lo = 8, hi = Math.max(12, window.innerHeight / 30);
