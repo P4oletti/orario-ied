@@ -131,6 +131,22 @@ function capitalizza(s) {
     .replace(/(^|[\s'’\-])(\p{L})/gu, (_, p, l) => p + l.toUpperCase()); // maiuscola a inizio di ogni parte
 }
 
+// Testi scritti a mano nella colonna Classe, validi solo nel giorno indicato.
+// data: AAAA-MM-GG · aula: nome senza "Aula" · orario: come appare in tabella
+const NOTE_MANUALI = [
+  { data: "2026-12-10", aula: "Cagliari",          orario: "09:00 – 12:00", testo: "Tesi" },
+  { data: "2026-12-10", aula: "Francesco Morelli", orario: "09:00 – 13:00", testo: "Tesi" },
+  { data: "2026-12-10", aula: "Cagliari",          orario: "13:00 – 20:00", testo: "Allestimento festa di Natale" },
+  { data: "2026-12-10", aula: "San Paolo",         orario: "09:00 – 18:00", testo: "Istituto Superiore" },
+];
+const giornoRoma = d => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(d));
+function notaManuale(inizio, aule, orario) {
+  const giorno = giornoRoma(inizio);
+  const nomi = aule.map(a => norm(a.replace(/^aula\s+/i, "")));
+  const hit = NOTE_MANUALI.find(n => n.data === giorno && n.orario === orario && nomi.includes(norm(n.aula)));
+  return hit ? hit.testo : "";
+}
+
 function toRow(imp) {
   const dett = (imp.evento && imp.evento.dettagliDidattici) || [];
   const classi = [...new Set(dett.map(d => {
@@ -142,10 +158,11 @@ function toRow(imp) {
     return (n ? n[0].toUpperCase() + ". " : "") + capitalizza(c);
   });
   const aule = imp.risorse.filter(r => r.aula).map(r => capitalizza(r.aula.descrizione));
+  const orario = fmtTime(imp.dataInizio) + " – " + fmtTime(imp.dataFine);
   return {
     start: new Date(imp.dataInizio), end: new Date(imp.dataFine),
-    orario: fmtTime(imp.dataInizio) + " – " + fmtTime(imp.dataFine),
-    classe: classi.join(" · "),
+    orario,
+    classe: notaManuale(imp.dataInizio, aule, orario) || classi.join(" · "),
     docente: docenti.join(", "),
     aula: aule.join(", "),
   };
