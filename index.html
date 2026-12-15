@@ -150,11 +150,8 @@ function capitalizza(s) {
 
 // Testi scritti a mano nella colonna Classe, validi solo nel giorno indicato.
 // data: AAAA-MM-GG · aula: nome senza "Aula" · orario: come appare in tabella
+// Esempio: { data: "2026-12-10", aula: "Cagliari", orario: "09:00 – 12:00", testo: "Tesi" },
 const NOTE_MANUALI = [
-  { data: "2026-12-10", aula: "Cagliari",          orario: "09:00 – 12:00", testo: "Tesi" },
-  { data: "2026-12-10", aula: "Francesco Morelli", orario: "09:00 – 13:00", testo: "Tesi" },
-  { data: "2026-12-10", aula: "Cagliari",          orario: "13:00 – 20:00", testo: "Allestimento festa di Natale" },
-  { data: "2026-12-10", aula: "San Paolo",         orario: "09:00 – 18:00", testo: "Istituto Superiore" },
 ];
 const giornoRoma = d => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(d));
 function notaManuale(inizio, aule, orario) {
@@ -277,18 +274,19 @@ function isNatale() {
 }
 
 const neve = (() => {
-  let canvas, ctx, fiocchi = [], raf = null, w = 0, h = 0, dpr = 1, ultimo = 0;
+  let canvas, ctx, fiocchi = [], raf = null, w = 0, h = 0, dpr = 1, ultimo = 0, scala = 1;
   const calma = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   function nuovoFiocco(inAlto) {
-    const r = 0.8 + Math.random() ** 2 * 2.6;          // tanti piccoli, pochi grandi
+    const base = 0.8 + Math.random() ** 2 * 2.6;       // tanti piccoli, pochi grandi
+    const r = base * scala;
     return {
       x: Math.random() * w,
       y: inAlto ? -r * 2 : Math.random() * h,
       r,
-      vy: 18 + r * 14 + Math.random() * 10,             // px al secondo: i grandi cadono più in fretta
+      vy: (18 + base * 14 + Math.random() * 10) * scala, // px al secondo: i grandi cadono più in fretta
       oscilla: Math.random() * Math.PI * 2,
-      ampiezza: 8 + Math.random() * 18,
+      ampiezza: (8 + Math.random() * 18) * scala,
       alpha: 0.35 + Math.random() * 0.5,
     };
   }
@@ -297,6 +295,10 @@ const neve = (() => {
     w = window.innerWidth; h = window.innerHeight;
     canvas.width = w * dpr; canvas.height = h * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Fiocchi un po' più grandi sugli schermi grandi / ad alta risoluzione:
+    // +25% da 1280px di larghezza in su, poi crescono con lo schermo (fino al doppio a 4K)
+    const nuovaScala = (w >= 1280 ? 1.25 : 1) * Math.min(2, Math.max(1, w / 1920));
+    if (Math.abs(nuovaScala - scala) > 0.01) { scala = nuovaScala; fiocchi = []; }
     const quanti = Math.round(Math.min(220, (w * h) / 9000)); // densità in base allo schermo
     while (fiocchi.length < quanti) fiocchi.push(nuovoFiocco(false));
     fiocchi.length = quanti;
