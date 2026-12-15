@@ -72,12 +72,29 @@
     #list .classe { font-weight: 700; }
     #list .docente, #list .aula { color: var(--muted); font-size: 0.95em; }
   }
+
+  /* ---------- Tema di Natale (attivo dal 1 dicembre al 6 gennaio) ---------- */
+  :root.natale {
+    --bg: #0c1a2c; --fg: #f3f7fb; --muted: #a9bdd2; --line: #1d3350;
+    --head-bg: #b8232f; --head-fg: #ffffff; --row-alt: #11233a;
+    --now: #1b4572; --accent: #8fd0ff;
+    --oro: #f2c75c;
+  }
+  :root.natale body {
+    background: radial-gradient(120% 80% at 50% -10%, #17345a 0%, var(--bg) 60%) fixed, var(--bg);
+  }
+  :root.natale header h1 .deco { display: inline; color: var(--oro); margin-right: 0.35em; }
+  :root.natale header .date { color: var(--oro); }
+  :root.natale th { box-shadow: inset 0 -3px 0 var(--oro); }
+  :root.natale #list .orario { color: var(--oro); }
+  header h1 .deco { display: none; }
+  #neve { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
 </style>
 </head>
 <body>
 <div id="screen">
   <header>
-    <h1>Orario lezioni</h1>
+    <h1><span class="deco" aria-hidden="true">❄</span>Orario lezioni</h1>
     <span class="date" id="date"></span>
   </header>
   <div id="wrap">
@@ -248,6 +265,84 @@ setInterval(() => {
 setInterval(load, REFRESH_MS);
 let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(fit, 100); });
 load();
+
+// ---------- Tema di Natale + neve ----------
+// Si attiva da solo dal 1 dicembre al 6 gennaio. Per provarlo o spegnerlo: ?natale=1 / ?natale=0
+function isNatale() {
+  const forza = new URLSearchParams(location.search).get("natale");
+  if (forza === "1") return true;
+  if (forza === "0") return false;
+  const [, m, g] = giornoRoma(new Date()).split("-").map(Number);
+  return m === 12 || (m === 1 && g <= 6);
+}
+
+const neve = (() => {
+  let canvas, ctx, fiocchi = [], raf = null, w = 0, h = 0, dpr = 1, ultimo = 0;
+  const calma = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  function nuovoFiocco(inAlto) {
+    const r = 0.8 + Math.random() ** 2 * 2.6;          // tanti piccoli, pochi grandi
+    return {
+      x: Math.random() * w,
+      y: inAlto ? -r * 2 : Math.random() * h,
+      r,
+      vy: 18 + r * 14 + Math.random() * 10,             // px al secondo: i grandi cadono più in fretta
+      oscilla: Math.random() * Math.PI * 2,
+      ampiezza: 8 + Math.random() * 18,
+      alpha: 0.35 + Math.random() * 0.5,
+    };
+  }
+  function dimensiona() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = window.innerWidth; h = window.innerHeight;
+    canvas.width = w * dpr; canvas.height = h * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const quanti = Math.round(Math.min(220, (w * h) / 9000)); // densità in base allo schermo
+    while (fiocchi.length < quanti) fiocchi.push(nuovoFiocco(false));
+    fiocchi.length = quanti;
+  }
+  function frame(t) {
+    const dt = Math.min(0.05, (t - (ultimo || t)) / 1000); ultimo = t;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = "#ffffff";
+    for (const f of fiocchi) {
+      f.y += f.vy * dt;
+      f.oscilla += dt * 0.8;
+      const x = f.x + Math.sin(f.oscilla) * f.ampiezza;
+      if (f.y - f.r > h) Object.assign(f, nuovoFiocco(true));
+      ctx.globalAlpha = f.alpha;
+      ctx.beginPath(); ctx.arc(x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
+    }
+    raf = requestAnimationFrame(frame);
+  }
+  return {
+    avvia() {
+      if (calma.matches || raf) return;
+      if (!canvas) {
+        canvas = document.createElement("canvas");
+        canvas.id = "neve"; canvas.setAttribute("aria-hidden", "true");
+        document.body.appendChild(canvas);
+        ctx = canvas.getContext("2d");
+        window.addEventListener("resize", () => canvas && dimensiona());
+      }
+      canvas.hidden = false; dimensiona(); ultimo = 0;
+      raf = requestAnimationFrame(frame);
+    },
+    ferma() {
+      if (raf) cancelAnimationFrame(raf);
+      raf = null;
+      if (canvas) canvas.hidden = true;
+    },
+  };
+})();
+
+function applicaTema() {
+  const on = isNatale();
+  document.documentElement.classList.toggle("natale", on);
+  on ? neve.avvia() : neve.ferma();
+}
+applicaTema();
+setInterval(applicaTema, 60 * 60 * 1000); // ricontrolla ogni ora (passaggio al 7 gennaio)
 </script>
 </body>
 </html>
