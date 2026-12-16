@@ -13,17 +13,17 @@
     --head-bg: #111111;
     --head-fg: #ffffff;
     --row-alt: #f6f6f6;
-    --now: #e4f0ff; --accent: #0a84ff;
+    --now: #e4f0ff; --now-alt: #d8e8fc; --accent: #0a84ff;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       --bg: #111111; --fg: #f2f2f2; --muted: #9a9a9a; --line: #2c2c2c;
-      --head-bg: #f2f2f2; --head-fg: #111111; --row-alt: #1a1a1a; --now: #16324f; --accent: #0a84ff;
+      --head-bg: #f2f2f2; --head-fg: #111111; --row-alt: #1a1a1a; --now: #16324f; --now-alt: #1b3a5b; --accent: #0a84ff;
     }
   }
   :root[data-theme="dark"] {
     --bg: #111111; --fg: #f2f2f2; --muted: #9a9a9a; --line: #2c2c2c;
-    --head-bg: #f2f2f2; --head-fg: #111111; --row-alt: #1a1a1a; --now: #16324f; --accent: #0a84ff;
+    --head-bg: #f2f2f2; --head-fg: #111111; --row-alt: #1a1a1a; --now: #16324f; --now-alt: #1b3a5b; --accent: #0a84ff;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; }
@@ -38,8 +38,12 @@
   header h1 { margin: 0; font-size: 1.4em; letter-spacing: 0.02em; }
   header .date { color: var(--muted); text-transform: capitalize; }
   .msg { padding: 1em; color: var(--muted); }
-  .ongoing { background: var(--now) !important; }
-  .ongoing td:first-child, #list li.ongoing { box-shadow: inset 4px 0 0 var(--accent); }
+  /* Colore di sfondo di ogni riga, in una variabile così le celle possono usarlo */
+  tbody tr { --rowbg: transparent; }
+  tbody tr:nth-child(even) { --rowbg: var(--row-alt); }
+  tbody tr.ongoing { --rowbg: var(--now); }
+  tbody tr.ongoing:nth-child(even) { --rowbg: var(--now-alt); } /* alternanza leggera anche tra le lezioni in corso */
+  #list li.ongoing { background: var(--now); box-shadow: inset 4px 0 0 var(--accent); }
 
   /* ---------- Desktop / schermo: tutto su una pagina ---------- */
   @media (min-width: 768px) {
@@ -50,9 +54,13 @@
     table { width: 100%; border-collapse: collapse; table-layout: auto; }
     th, td { text-align: left; padding: 0.32em 0.6em; border-bottom: 1px solid var(--line);
              white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* Lo sfondo sta sulle celle e "sborda" di 1px a destra (box-shadow): le colonne cadono
+       su mezzi pixel e senza questo tra una cella e l'altra resterebbe un filo verticale. */
     th { background: var(--head-bg); color: var(--head-fg); font-size: 0.8em;
-         text-transform: uppercase; letter-spacing: 0.06em; }
-    tbody tr:nth-child(even) { background: var(--row-alt); }
+         text-transform: uppercase; letter-spacing: 0.06em;
+         box-shadow: 1px 0 0 var(--head-bg), var(--th-extra, 0 0 0 transparent); }
+    td { background: var(--rowbg); box-shadow: 1px 0 0 var(--rowbg); }
+    tr.ongoing td:first-child { box-shadow: inset 4px 0 0 var(--accent), 1px 0 0 var(--rowbg); }
     td.orario { font-variant-numeric: tabular-nums; font-weight: 700; }
     col.c-orario { width: 1%; } /* stretta quanto il contenuto */
     #list { display: none; }
@@ -77,7 +85,7 @@
   :root.natale {
     --bg: #0c1a2c; --fg: #f3f7fb; --muted: #a9bdd2; --line: #1d3350;
     --head-bg: #b8232f; --head-fg: #ffffff; --row-alt: #11233a;
-    --now: #1b4572; --accent: #8fd0ff;
+    --now: #1b4572; --now-alt: #214e7f; --accent: #8fd0ff;
     --oro: #f2c75c;
   }
   :root.natale body {
@@ -85,7 +93,7 @@
   }
   :root.natale header h1 .deco { display: inline; color: var(--oro); margin-right: 0.35em; }
   :root.natale header .date { color: var(--oro); }
-  :root.natale th { box-shadow: inset 0 -3px 0 var(--oro); }
+  :root.natale th { --th-extra: inset 0 -3px 0 var(--oro); }
   :root.natale #list .orario { color: var(--oro); }
   header h1 .deco { display: none; }
   #neve { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
